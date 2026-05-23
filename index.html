@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>CMS API 学習ツール</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px;
+      background: #f5f5f5;
+    }
+    h1 { font-size: 1.3rem; color: #333; border-bottom: 2px solid #0066cc; padding-bottom: 8px; }
+    h2 { font-size: 1.1rem; }
+
+    /* レイアウト */
+    .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 640px) { .layout { grid-template-columns: 1fr; } }
+
+    /* カード */
+    .card {
+      background: white;
+      border-radius: 8px;
+      padding: 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    }
+    .card-title {
+      font-size: 0.8rem;
+      font-weight: bold;
+      text-transform: uppercase;
+      color: #666;
+      margin-bottom: 12px;
+    }
+
+    /* 記事一覧 */
+    #article-list { list-style: none; padding: 0; margin: 0; }
+    .article-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 8px;
+      border-bottom: 1px solid #eee;
+      cursor: pointer;
+      border-radius: 4px;
+      transition: background 0.15s;
+    }
+    .article-item:hover { background: #f0f7ff; }
+    .article-id { color: #999; font-size: 0.8rem; min-width: 28px; }
+    .article-title { flex: 1; font-size: 0.9rem; }
+    .article-arrow { color: #0066cc; }
+
+    /* ページネーション */
+    .pagination {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+    }
+    button {
+      padding: 6px 14px;
+      border: 1px solid #0066cc;
+      border-radius: 4px;
+      background: white;
+      color: #0066cc;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    button:hover { background: #e8f0fe; }
+
+    /* 記事詳細 */
+    #article-detail { margin-top: 16px; }
+    .meta { font-size: 0.85rem; color: #666; margin: 8px 0 16px; }
+    .comment { border-left: 3px solid #ddd; padding: 8px 12px; margin: 8px 0; }
+    .comment strong { font-size: 0.85rem; color: #333; }
+    .comment p { margin: 4px 0 0; font-size: 0.85rem; color: #555; }
+    details { margin-top: 12px; }
+    summary { cursor: pointer; font-size: 0.85rem; color: #0066cc; }
+    pre {
+      background: #1e1e1e;
+      color: #d4d4d4;
+      padding: 12px;
+      border-radius: 4px;
+      overflow: auto;
+      font-size: 0.8rem;
+      max-height: 240px;
+    }
+
+    /* リクエストログ */
+    #request-log {
+      font-size: 0.78rem;
+      font-family: monospace;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+    .log-req { color: #0066cc; padding: 2px 0; }
+    .log-ok  { color: #2e7d32; padding: 2px 0 8px; border-bottom: 1px dashed #ddd; }
+    .log-err { color: #c62828; padding: 2px 0 8px; border-bottom: 1px dashed #ddd; }
+
+    /* ローディング・エラー */
+    #loading { color: #666; font-size: 0.9rem; }
+    #error {
+      color: #c62828;
+      background: #fdecea;
+      padding: 10px;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      white-space: pre-line;
+    }
+
+    /* メモ */
+    .memo {
+      background: #fffde7;
+      border-left: 4px solid #f9a825;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-size: 0.85rem;
+      border-radius: 0 4px 4px 0;
+    }
+    .memo code { background: #eee; padding: 1px 4px; border-radius: 3px; font-size: 0.85em; }
+  </style>
+</head>
+<body>
+
+<h1>CMS API 学習ツール</h1>
+
+<div class="memo">
+  <strong>学習ポイント:</strong> この画面でコンテンツを操作するたびに、右側の「リクエストログ」に
+  実際のAPIリクエスト/レスポンスが表示されます。<br>
+  ブラウザの DevTools → Network タブも同時に開くと、HTTPの生の通信も見られます。<br>
+  <br>
+  <strong>AEMとの対応:</strong>
+  <code>GET /posts/1</code> ≒ <code>GET /content/mysite/en/articles/my-article.model.json</code>
+</div>
+
+<div class="layout">
+  <!-- 左: コンテンツ -->
+  <div>
+    <div class="card">
+      <div class="card-title">コンテンツ一覧 (GET /posts)</div>
+      <div id="loading">読み込み中...</div>
+      <div id="error" hidden></div>
+      <ul id="article-list"></ul>
+      <div class="pagination">
+        <button id="btn-prev">← 前へ</button>
+        <span id="page-num">ページ 1</span>
+        <button id="btn-next">次へ →</button>
+      </div>
+    </div>
+
+    <div class="card" id="article-detail" hidden style="margin-top:16px">
+      <!-- 詳細はここに動的挿入 -->
+    </div>
+  </div>
+
+  <!-- 右: リクエストログ -->
+  <div class="card">
+    <div class="card-title">リクエストログ (新しい順)</div>
+    <div id="request-log">
+      <div style="color:#999;font-size:0.8rem">記事をクリックするとここにログが表示されます</div>
+    </div>
+  </div>
+</div>
+
+<!-- cms-client.js の関数を app.js から参照できるようにモジュール外でも読む -->
+<script src="cms-client.js"></script>
+<script src="app.js"></script>
+
+</body>
+</html>
